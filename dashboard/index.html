@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Traffic Steering and IDS Dashboard</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand">
+    <svg viewBox="0 0 32 32" width="28" height="28" aria-hidden="true">
+      <circle cx="6" cy="16" r="3.2" fill="var(--c-ink)"/>
+      <circle cx="16" cy="16" r="4.2" fill="var(--c-accent)"/>
+      <circle cx="26" cy="6" r="3" fill="var(--c-ids)"/><circle cx="26" cy="16" r="3" fill="var(--c-web)"/><circle cx="26" cy="26" r="3" fill="var(--c-dns)"/>
+      <path d="M9 16h3M20 14l3-6M20 16h3M20 18l3 6" stroke="var(--c-muted)" stroke-width="1.6" fill="none" stroke-linecap="round"/>
+    </svg>
+    <div>
+      <h1>Policy-Based Traffic Steering &amp; IDS</h1>
+      <p class="sub">Classification · risk scoring · load-aware steering</p>
+    </div>
+  </div>
+  <nav class="tabs" role="tablist" aria-label="Sections">
+    <button role="tab" id="tab-live" aria-selected="true" aria-controls="view-live" class="tab active">Live monitor</button>
+    <button role="tab" id="tab-eval" aria-selected="false" aria-controls="view-eval" class="tab">Evaluation</button>
+    <button role="tab" id="tab-analyze" aria-selected="false" aria-controls="view-analyze" class="tab">Flow analyzer</button>
+  </nav>
+</header>
+
+<main>
+<!-- ======================================================= LIVE MONITOR -->
+<section id="view-live" class="view" role="tabpanel" aria-labelledby="tab-live">
+  <div class="controls card">
+    <label>Strategy
+      <select id="strategy"></select>
+    </label>
+    <label>Speed
+      <select id="speed">
+        <option value="4">4x</option><option value="8" selected>8x</option>
+        <option value="16">16x</option><option value="40">40x</option>
+      </select>
+    </label>
+    <label>Scenario seed
+      <input id="seed" type="number" value="21" min="0" step="1">
+    </label>
+    <div class="btns">
+      <button id="btn-start" class="primary">Start</button>
+      <button id="btn-stop">Stop</button>
+      <button id="btn-reset">Reset</button>
+    </div>
+    <div class="progress-wrap">
+      <div class="progress-meta"><span id="status-pill" class="pill pill-idle" role="status" aria-live="polite">idle</span>
+        <span id="clock" class="mono">0.0 / 120 s</span></div>
+      <div class="progress"><div id="progress-bar"></div></div>
+    </div>
+  </div>
+
+  <div class="kpis" id="kpis">
+    <div class="kpi"><span class="k-label">Flows steered</span><span class="k-val" id="k-flows">0</span><span class="k-sub" id="k-flows-sub">&nbsp;</span></div>
+    <div class="kpi"><span class="k-label">Threats flagged</span><span class="k-val" id="k-threats">0</span><span class="k-sub" id="k-threats-sub">MEDIUM + HIGH risk</span></div>
+    <div class="kpi"><span class="k-label">High-risk to IDS</span><span class="k-val" id="k-high">0</span><span class="k-sub" id="k-high-sub">&nbsp;</span></div>
+    <div class="kpi"><span class="k-label">Dropped flows</span><span class="k-val" id="k-drop">0%</span><span class="k-sub" id="k-drop-sub">&nbsp;</span></div>
+    <div class="kpi"><span class="k-label">Avg analysis latency</span><span class="k-val" id="k-lat">0 ms</span><span class="k-sub">queue wait + service</span></div>
+    <div class="kpi"><span class="k-label">Detection recall / precision</span><span class="k-val sm" id="k-det">&ndash;</span><span class="k-sub" id="k-det-sub">&nbsp;</span></div>
+  </div>
+
+  <h2 class="sect">Analysis endpoints</h2>
+  <div class="endpoints" id="endpoints"></div>
+
+  <div class="grid-2">
+    <div class="card chart-card">
+      <h3>Endpoint load over time</h3>
+      <p class="hint">Queue occupancy per endpoint. Dashed line = overload threshold.</p>
+      <div class="chart-box"><canvas id="ch-load" role="img" aria-label="Endpoint queue occupancy over time"></canvas></div>
+    </div>
+    <div class="card chart-card">
+      <h3>Traffic by risk level</h3>
+      <p class="hint">Flows per 2 s window, split by security priority.</p>
+      <div class="chart-box"><canvas id="ch-bands" role="img" aria-label="Flows per window by risk band"></canvas></div>
+    </div>
+  </div>
+
+  <div class="grid-3">
+    <div class="card chart-card">
+      <h3>Traffic classification</h3>
+      <div class="chart-box short"><canvas id="ch-types" role="img" aria-label="Traffic type shares"></canvas></div>
+    </div>
+    <div class="card chart-card">
+      <h3>Detected threat types</h3>
+      <div class="chart-box short"><canvas id="ch-threats" role="img" aria-label="Detected threats by type"></canvas></div>
+    </div>
+    <div class="card chart-card">
+      <h3>Risk mix per endpoint</h3>
+      <div class="chart-box short"><canvas id="ch-epband" role="img" aria-label="Risk band mix per endpoint"></canvas></div>
+    </div>
+  </div>
+
+  <h2 class="sect">Steering decisions <span class="muted-inline">(latest first)</span></h2>
+  <div class="card table-card">
+    <div class="table-scroll tall">
+      <table class="log" id="log">
+        <thead><tr>
+          <th>t (s)</th><th>Flow</th><th>Type</th><th>Detected</th><th>Risk</th><th>Level</th><th>Steered to</th><th>Why</th><th class="num">Latency</th>
+        </tr></thead>
+        <tbody id="log-body"><tr><td colspan="9" class="empty">Press <b>Start</b> to replay a traffic scenario.</td></tr></tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<!-- ======================================================= EVALUATION -->
+<section id="view-eval" class="view" role="tabpanel" aria-labelledby="tab-eval" hidden>
+  <div id="eval-empty" class="card empty-card" hidden>
+    <h3>No evaluation results yet</h3>
+    <p>Run the full comparison (5 strategies × 3 scenarios plus a load sweep). Takes about 30–60 seconds.</p>
+    <button id="btn-eval-run" class="primary">Run evaluation</button>
+    <span id="eval-running" class="muted-inline" hidden>running&hellip;</span>
+  </div>
+  <div id="eval-body" hidden>
+    <div class="eval-head">
+      <p class="hint" id="eval-meta"></p>
+      <button id="btn-eval-rerun">Re-run evaluation</button>
+    </div>
+
+    <h2 class="sect">Strategy comparison</h2>
+    <div class="card table-card"><div class="table-scroll"><table class="cmp" id="cmp-table"></table></div></div>
+    <p class="hint">Mean over the evaluation scenarios. Best value per row is highlighted. "HIGH inspected" = share of HIGH-risk flows that reached an IDS node and were not dropped.</p>
+
+    <div class="grid-3">
+      <div class="card chart-card"><h3>Dropped flows (%)</h3><div class="chart-box short"><canvas id="ev-drop"></canvas></div></div>
+      <div class="card chart-card"><h3>p95 analysis latency (ms)</h3><div class="chart-box short"><canvas id="ev-p95"></canvas></div></div>
+      <div class="card chart-card"><h3>HIGH-risk flows inspected (%)</h3><div class="chart-box short"><canvas id="ev-high"></canvas></div></div>
+    </div>
+
+    <h2 class="sect">Stress test: offered load</h2>
+    <p class="hint">All traffic (benign and attacks) scaled by the factor on the x-axis. 1.0 = nominal.</p>
+    <div class="grid-3">
+      <div class="card chart-card"><h3>Dropped flows (%)</h3><div class="chart-box short"><canvas id="sw-drop"></canvas></div></div>
+      <div class="card chart-card"><h3>HIGH-risk flows inspected (%)</h3><div class="chart-box short"><canvas id="sw-high"></canvas></div></div>
+      <div class="card chart-card"><h3>p95 latency (ms)</h3><div class="chart-box short"><canvas id="sw-p95"></canvas></div></div>
+    </div>
+
+    <h2 class="sect">Detection quality</h2>
+    <div class="grid-2">
+      <div class="card table-card"><h3 class="pad">Detectors on traffic scenarios</h3><div class="table-scroll"><table class="cmp" id="det-table"></table></div>
+        <p class="hint pad">Attack vs benign. Rules = rule_score &ge; 0.5, ML = predicted class &ne; benign, Hybrid = risk level MEDIUM or HIGH.</p></div>
+      <div class="card chart-card"><h3>Per-class F1 (held-out set)</h3><div class="chart-box"><canvas id="ev-f1"></canvas></div></div>
+    </div>
+    <div class="grid-2">
+      <div class="card chart-card"><h3>Confusion matrix (row-normalised)</h3><div id="cm" class="cm"></div></div>
+      <div class="card chart-card"><h3>Mean risk score by true class</h3><div class="chart-box"><canvas id="ev-risk"></canvas></div>
+        <h3 style="margin-top:1rem">Top model features</h3><div class="chart-box short"><canvas id="ev-feat"></canvas></div></div>
+    </div>
+  </div>
+</section>
+
+<!-- ======================================================= FLOW ANALYZER -->
+<section id="view-analyze" class="view" role="tabpanel" aria-labelledby="tab-analyze" hidden>
+  <div class="grid-analyze">
+    <div class="card">
+      <h3>Describe a flow</h3>
+      <p class="hint">Pick an example or edit the values. The same classifier, rules, risk score and policy engine used in the live replay score it.</p>
+      <div class="presets" id="presets"></div>
+      <form id="flow-form" class="form-grid" autocomplete="off"></form>
+      <button id="btn-analyze" class="primary" type="submit" form="flow-form">Analyze flow</button>
+      <p id="analyze-err" class="err" hidden></p>
+    </div>
+    <div class="card" id="analysis" aria-live="polite">
+      <h3>Result</h3>
+      <p class="empty">Analyze a flow to see classification, risk and the steering decision.</p>
+    </div>
+  </div>
+</section>
+</main>
+
+<footer>Simulation framework · all data synthetic · <a href="/docs">API docs</a></footer>
+
+<script src="vendor/chart.umd.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
