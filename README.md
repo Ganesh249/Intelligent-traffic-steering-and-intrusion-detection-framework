@@ -2,6 +2,11 @@
 
 Simulation framework for secure network monitoring (B.Tech project). Work in progress.
 
-**Review 1 status:** architecture and flow schema, synthetic traffic generator with attack campaigns,
-CSV ingestion, feature extraction, rule-based traffic-type classification and threat signatures.
-See `docs/architecture.md`.
+**Review 2 status:** ML threat model, risk scoring, policy engine with four baselines, virtual
+IDS/Web/DNS endpoints with queues, offline simulator, SQLite decision log.
+
+    pip install -r requirements-dev.txt
+    python scripts/train_model.py
+    python scripts/run_simulation.py --strategy policy --seed 11
+
+See `docs/architecture.md` and `docs/methodology.md`. Dashboard and evaluation follow in Review 3.
