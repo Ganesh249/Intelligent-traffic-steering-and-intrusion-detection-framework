@@ -1,0 +1,87 @@
+# Default configuration for the Traffic Steering + IDS simulation framework.
+# Every tunable in the project lives here; nothing is hard-coded in the modules.
+
+seed: 42
+
+# ---------------------------------------------------------------- traffic types
+traffic:
+  web_ports: [80, 443, 8080, 8443]
+  dns_ports: [53]
+  remote_admin_ports: [22, 3389]
+
+# ---------------------------------------------------------------- data generation
+data:
+  train_flows: 40000          # labelled flows used to train the ML model
+  test_flows: 10000           # held-out labelled flows for detection metrics
+  attack_share: 0.40          # fraction of attack flows in the labelled sets
+  evasive_attack_rate: 0.05   # attack flows that look benign at flow level (unavoidable misses)
+  benign_anomaly_rate: 0.02   # benign flows that look malicious (unavoidable false alarms)
+  scenario_seconds: 120       # length of the simulated traffic scenario
+  base_rate: 100.0            # benign flows per second (before flash crowds)
+  benign_mix: {web: 0.50, dns: 0.25, other: 0.25}
+  # Attack campaigns: each injects `rate` attack flows/s between start and end.
+  campaigns:
+    - {kind: port_scan,      start: 8,   end: 24,  rate: 35}
+    - {kind: syn_flood,      start: 28,  end: 46,  rate: 110}
+    - {kind: dns_tunnel,     start: 50,  end: 70,  rate: 40}
+    - {kind: web_attack,     start: 72,  end: 90,  rate: 60}
+    - {kind: ssh_bruteforce, start: 92,  end: 106, rate: 35}
+    - {kind: dns_flood,      start: 100, end: 116, rate: 80}
+  # Benign surges: multiply one traffic type's arrival rate (e.g. a flash crowd).
+  flash_crowds:
+    - {type: web, start: 56, end: 86, multiplier: 2.4}
+
+# ---------------------------------------------------------------- ML threat model
+model:
+  n_estimators: 150
+  max_depth: 16
+  min_samples_leaf: 2
+  path: artifacts/threat_model.joblib
+
+# ---------------------------------------------------------------- risk assessment
+risk:
+  # risk = 100 * (w_ml * P(threat) + w_rule * rule_score + w_rate * rate_anomaly)
+  weights: {ml: 0.60, rule: 0.25, rate: 0.15}
+  # Packets/s regarded as "normal" per traffic type; used for the rate anomaly term.
+  baseline_pps: {web: 60.0, dns: 15.0, other: 30.0}
+  # rate_anomaly reaches 1.0 when pps is this many decades above the baseline.
+  rate_decades: 2.0
+  bands: {low_max: 35.0, medium_max: 70.0}   # <35 LOW, 35-70 MEDIUM, >=70 HIGH
+
+# ---------------------------------------------------------------- analysis endpoints
+# rate = service capacity in "cost units" per second, queue_limit = max flows in system.
+endpoints:
+  - {id: ids-1, kind: ids, rate: 90.0, queue_limit: 60}
+  - {id: ids-2, kind: ids, rate: 90.0, queue_limit: 60}
+  - {id: web-1, kind: web, rate: 70.0, queue_limit: 60}
+  - {id: web-2, kind: web, rate: 70.0, queue_limit: 60}
+  - {id: dns-1, kind: dns, rate: 40.0, queue_limit: 60}
+  - {id: dns-2, kind: dns, rate: 40.0, queue_limit: 60}
+
+# Analysis cost of one flow = (1 + risk_cost_factor * risk/100) * cost_matrix[endpoint kind][traffic type]
+analysis:
+  risk_cost_factor: 0.5
+  cost_matrix:
+    ids: {web: 1.2, dns: 1.2, other: 1.0}
+    web: {web: 1.0, dns: 1.8, other: 1.6}
+    dns: {web: 1.8, dns: 1.0, other: 1.6}
+
+# ---------------------------------------------------------------- steering policy
+policy:
+  overload_threshold: 0.80    # load (queue occupancy) above which an endpoint is "overloaded"
+  ids_reserve_threshold: 0.60 # non-HIGH flows stop using an IDS node above this, keeping headroom for HIGH risk
+  mismatch_penalty: 0.25      # load-equivalent penalty for sending a flow to a non-specialised endpoint
+
+# ---------------------------------------------------------------- simulation / dashboard
+simulation:
+  bucket_seconds: 2.0         # time resolution of utilisation timelines
+  strategies: [single_node, type_static, round_robin, least_loaded, policy]
+  eval_seeds: [11, 12, 13]    # scenarios used for the strategy comparison
+  load_sweep:                 # stress test: scale all traffic (benign + attacks) by these factors
+    multipliers: [0.5, 1.0, 1.5, 2.0, 3.0]
+    seeds: [11, 12]
+  live_speed: 8.0             # simulated seconds per real second in the live dashboard
+  live_scenario_seed: 21
+
+storage:
+  db_path: data/steering.db

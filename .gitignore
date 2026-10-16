@@ -1,0 +1,21 @@
+# python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+build/
+dist/
+
+# generated at runtime (all reproducible: `make train`, `make eval`)
+artifacts/*.joblib
+data/*.db
+data/*.db-*
+data/*.csv
+
+# editors / OS
+.vscode/
+.idea/
+.DS_Store
